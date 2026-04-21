@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audit Findings Extractor — Veeva QMS</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --brand:       #0057A8;
+      --brand-dark:  #003F7A;
+      --brand-light: #E8F1FB;
+      --accent:      #00A3A3;
+      --danger:      #C8372D;
+      --warning:     #D97706;
+      --success:     #15803D;
+      --gray-50:     #F9FAFB;
+      --gray-100:    #F3F4F6;
+      --gray-200:    #E5E7EB;
+      --gray-400:    #9CA3AF;
+      --gray-600:    #4B5563;
+      --gray-800:    #1F2937;
+      --radius:      8px;
+      --shadow:      0 1px 3px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.06);
+      --shadow-md:   0 4px 6px rgba(0,0,0,.07), 0 2px 4px rgba(0,0,0,.06);
+      --shadow-lg:   0 10px 15px rgba(0,0,0,.08), 0 4px 6px rgba(0,0,0,.05);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-800);
+      min-height: 100vh;
+    }
+
+    /* ── Top Nav ── */
+    header {
+      background: var(--brand);
+      color: #fff;
+      padding: 0 32px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 4px rgba(0,0,0,.2);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .nav-left { display: flex; align-items: center; gap: 12px; }
+    .nav-logo {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -.3px;
+    }
+    .nav-logo span { color: #7EC8E3; }
+    .nav-breadcrumb {
+      font-size: 13px;
+      color: rgba(255,255,255,.65);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-breadcrumb svg { width: 14px; height: 14px; }
+    .nav-right { display: flex; align-items: center; gap: 16px; font-size: 13px; color: rgba(255,255,255,.8); }
+    .nav-avatar {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 600; font-size: 12px; color: #fff;
+    }
+
+    /* ── Page Layout ── */
+    .page { max-width: 1100px; margin: 32px auto; padding: 0 24px; }
+
+    .page-header { margin-bottom: 28px; }
+    .page-header h1 { font-size: 22px; font-weight: 700; color: var(--gray-800); margin-bottom: 4px; }
+    .page-header p  { font-size: 14px; color: var(--gray-600); }
+
+    /* ── Step Indicators ── */
+    .steps {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      margin-bottom: 32px;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      position: relative;
+    }
+    .step:not(:last-child)::after {
+      content: "";
+      flex: 1;
+      height: 2px;
+      background: var(--gray-200);
+      margin: 0 8px;
+      transition: background .3s;
+    }
+    .step.done:not(:last-child)::after { background: var(--brand); }
+    .step-num {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      border: 2px solid var(--gray-200);
+      background: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: var(--gray-400);
+      flex-shrink: 0;
+      transition: all .3s;
+    }
+    .step.active .step-num { border-color: var(--brand); background: var(--brand); color: #fff; }
+    .step.done .step-num   { border-color: var(--brand); background: var(--brand); color: #fff; }
+    .step-label { font-size: 13px; font-weight: 500; color: var(--gray-400); white-space: nowrap; transition: color .3s; }
+    .step.active .step-label { color: var(--brand); }
+    .step.done .step-label   { color: var(--gray-600); }
+
+    /* ── Cards ── */
+    .card {
+      background: #fff;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--gray-800);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-subtitle { font-size: 13px; color: var(--gray-600); margin-bottom: 20px; }
+
+    /* ── Upload Zone ── */
+    .upload-zone {
+      border: 2px dashed var(--gray-200);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .2s;
+      background: var(--gray-50);
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--brand);
+      background: var(--brand-light);
+    }
+    .upload-icon { font-size: 36px; margin-bottom: 12px; }
+    .upload-zone h3 { font-size: 15px; font-weight: 600; color: var(--gray-800); margin-bottom: 6px; }
+    .upload-zone p  { font-size: 13px; color: var(--gray-600); }
+    .upload-zone .link { color: var(--brand); text-decoration: underline; cursor: pointer; }
+    .upload-zone .formats { font-size: 12px; color: var(--gray-400); margin-top: 8px; }
+    #file-input { display: none; }
+
+    .file-selected {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--brand-light);
+      border: 1px solid #BFDBFE;
+      border-radius: var(--radius);
+      margin-top: 16px;
+    }
+    .file-icon { font-size: 24px; }
+    .file-info { flex: 1; }
+    .file-name { font-size: 14px; font-weight: 600; color: var(--brand-dark); }
+    .file-meta { font-size: 12px; color: var(--gray-600); }
+    .remove-file { color: var(--gray-400); cursor: pointer; font-size: 18px; line-height: 1; }
+    .remove-file:hover { color: var(--danger); }
+
+    /* ── Context Fields ── */
+    .context-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--gray-600); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--gray-200);
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--gray-800);
+      background: #fff;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .field input:focus, .field select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0,87,168,.1); }
+
+    /* ── Extract Button ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all .2s;
+    }
+    .btn-primary { background: var(--brand); color: #fff; }
+    .btn-primary:hover { background: var(--brand-dark); }
+    .btn-primary:disabled { background: var(--gray-400); cursor: not-allowed; }
+    .btn-outline { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+    .btn-outline:hover { background: var(--brand-light); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: #166534; }
+    .btn-sm { padding: 6px 14px; font-size: 13px; }
+    .btn-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 20px; }
+
+    /* ── Processing State ── */
+    #processing-section { display: none; }
+    .processing-card {
+      background: #fff;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+      padding: 40px 24px;
+      text-align: center;
+    }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid var(--gray-200);
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .processing-title { font-size: 17px; font-weight: 700; color: var(--gray-800); margin-bottom: 8px; }
+    .processing-sub   { font-size: 14px; color: var(--gray-600); margin-bottom: 24px; }
+    .progress-bar-wrap {
+      background: var(--gray-100);
+      border-radius: 100px;
+      height: 8px;
+      width: 340px;
+      margin: 0 auto 12px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--brand), var(--accent));
+      border-radius: 100px;
+      width: 0%;
+      transition: width .4s ease;
+    }
+    .progress-label { font-size: 13px; color: var(--gray-400); }
+    .processing-log {
+      margin-top: 24px;
+      text-align: left;
+      max-width: 400px;
+      margin-inline: auto;
+    }
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0;
+      font-size: 13px;
+      color: var(--gray-600);
+      border-bottom: 1px solid var(--gray-100);
+    }
+    .log-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--gray-200);
+      flex-shrink: 0;
+    }
+    .log-dot.done { background: var(--success); }
+    .log-dot.active { background: var(--brand); animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* ── Results Section ── */
+    #results-section { display: none; }
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      flex-wrap: gap;
+    }
+    .results-meta { display: flex; align-items: center; gap: 16px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 100px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-brand   { background: var(--brand-light); color: var(--brand); }
+    .badge-danger  { background: #FEE2E2; color: var(--danger); }
+    .badge-warning { background: #FEF3C7; color: var(--warning); }
+    .badge-success { background: #DCFCE7; color: var(--success); }
+    .badge-gray    { background: var(--gray-100); color: var(--gray-600); }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .toolbar-left  { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .toolbar-right { display: flex; align-items: center; gap: 8px; }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border: 1px solid var(--gray-200);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 14px;
+      color: var(--gray-800);
+      width: 280px;
+    }
+    .search-box input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 13px;
+      color: var(--gray-800);
+      background: transparent;
+    }
+    .filter-btn {
+      padding: 6px 12px;
+      border: 1px solid var(--gray-200);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 13px;
+      color: var(--gray-600);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all .15s;
+    }
+    .filter-btn:hover { border-color: var(--brand); color: var(--brand); }
+    .filter-btn.active { background: var(--brand-light); border-color: var(--brand); color: var(--brand); }
+
+    /* ── Findings Table ── */
+    .findings-table-wrap {
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    thead { background: var(--gray-50); }
+    th {
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gray-600);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      border-bottom: 1px solid var(--gray-200);
+    }
+    th.check-col { width: 42px; }
+    td {
+      padding: 14px;
+      font-size: 13px;
+      color: var(--gray-800);
+      border-bottom: 1px solid var(--gray-100);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.selected td { background: var(--brand-light); }
+    tr:hover td { background: var(--gray-50); }
+    tr.selected:hover td { background: #D6E9FA; }
+
+    .finding-id { font-family: monospace; font-size: 12px; color: var(--gray-400); }
+    .finding-title { font-weight: 600; color: var(--gray-800); margin-bottom: 4px; }
+    .finding-desc { font-size: 12px; color: var(--gray-600); line-height: 1.5; }
+    .finding-ref {
+      font-size: 11px;
+      color: var(--brand);
+      background: var(--brand-light);
+      padding: 2px 7px;
+      border-radius: 4px;
+      display: inline-block;
+      margin-top: 4px;
+    }
+    .conf-bar-wrap {
+      background: var(--gray-100);
+      border-radius: 100px;
+      height: 5px;
+      width: 60px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+    .conf-bar { height: 100%; border-radius: 100px; }
+    .conf-high   { background: var(--success); }
+    .conf-medium { background: var(--warning); }
+    .conf-low    { background: var(--danger); }
+    .conf-label  { font-size: 11px; color: var(--gray-600); }
+
+    .sev-pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 100px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+    .sev-critical { background: #FEE2E2; color: var(--danger); }
+    .sev-major    { background: #FEF3C7; color: var(--warning); }
+    .sev-minor    { background: #DCFCE7; color: var(--success); }
+    .sev-observation { background: var(--gray-100); color: var(--gray-600); }
+
+    .category-tag {
+      display: inline-block;
+      padding: 2px 8px;
+      background: #EDE9FE;
+      color: #6D28D9;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* ── Select All / Summary Bar ── */
+    .selection-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--brand-light);
+      border: 1px solid #BFDBFE;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+    .selection-bar-left { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--brand-dark); font-weight: 600; }
+    .select-all-check { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+
+    /* ── Summary Chips ── */
+    .severity-summary {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .sev-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .sev-chip:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+    .sev-chip .count { font-size: 18px; font-weight: 800; }
+    .chip-critical  { background: #FEE2E2; color: var(--danger);   border-color: #FECACA; }
+    .chip-major     { background: #FEF3C7; color: var(--warning);  border-color: #FDE68A; }
+    .chip-minor     { background: #DCFCE7; color: var(--success);  border-color: #A7F3D0; }
+    .chip-obs       { background: var(--gray-100); color: var(--gray-600); border-color: var(--gray-200); }
+
+    /* ── Veeva Submit Panel ── */
+    .submit-panel {
+      background: #fff;
+      border: 1px solid var(--gray-200);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow-md);
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .submit-info { display: flex; align-items: center; gap: 12px; }
+    .veeva-logo {
+      width: 36px; height: 36px;
+      background: #E63946;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .5px;
+    }
+    .submit-info-text strong { font-size: 14px; color: var(--gray-800); display: block; margin-bottom: 2px; }
+    .submit-info-text span   { font-size: 12px; color: var(--gray-600); }
+    .submit-actions { display: flex; align-items: center; gap: 12px; }
+    .selected-count { font-size: 14px; color: var(--gray-600); font-weight: 500; }
+    .selected-count strong { color: var(--brand); font-size: 18px; }
+
+    /* ── Success Modal Overlay ── */
+    #success-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.45);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+    }
+    #success-overlay.show { display: flex; }
+    .success-modal {
+      background: #fff;
+      border-radius: 12px;
+      padding: 40px 48px;
+      text-align: center;
+      max-width: 440px;
+      width: 90%;
+      box-shadow: var(--shadow-lg);
+      animation: pop .25s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes pop { from{transform:scale(.85);opacity:0} to{transform:scale(1);opacity:1} }
+    .success-icon { font-size: 56px; margin-bottom: 16px; }
+    .success-modal h2 { font-size: 20px; font-weight: 700; color: var(--gray-800); margin-bottom: 8px; }
+    .success-modal p  { font-size: 14px; color: var(--gray-600); line-height: 1.6; margin-bottom: 24px; }
+    .success-modal .veeva-ref {
+      display: inline-block;
+      padding: 6px 16px;
+      background: #FEE2E2;
+      color: #C8372D;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 24px;
+    }
+
+    /* ── Tooltip (confidence) ── */
+    [data-tip] { position: relative; }
+    [data-tip]:hover::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--gray-800);
+      color: #fff;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* ── Expand detail ── */
+    .detail-row td {
+      padding: 0 14px;
+      background: var(--gray-50);
+      font-size: 13px;
+    }
+    .detail-inner {
+      padding: 12px 0;
+      border-top: 1px dashed var(--gray-200);
+    }
+    .detail-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .detail-item label { font-size: 11px; font-weight: 700; color: var(--gray-400); text-transform: uppercase; letter-spacing: .4px; display: block; margin-bottom: 3px; }
+    .detail-item span  { font-size: 13px; color: var(--gray-800); }
+
+    /* ── Chevron ── */
+    .expand-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--gray-400);
+      padding: 0;
+      transition: transform .2s;
+    }
+    .expand-btn.open { transform: rotate(90deg); }
+
+    hr { border: none; border-top: 1px solid var(--gray-100); margin: 20px 0; }
+  </style>
+</head>
+<body>
+
+<!-- ── Top Nav ── -->
+<header>
+  <div class="nav-left">
+    <div class="nav-logo">Veeva <span>QMS</span></div>
+    <div class="nav-breadcrumb">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M6 12l4-4-4-4"/></svg>
+      Audit Management
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M6 12l4-4-4-4"/></svg>
+      AUD-2024-0147
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M6 12l4-4-4-4"/></svg>
+      Import Findings
+    </div>
+  </div>
+  <div class="nav-right">
+    <span>Spotline Pharma</span>
+    <div class="nav-avatar">PK</div>
+  </div>
+</header>
+
+<!-- ── Page ── -->
+<div class="page">
+
+  <div class="page-header">
+    <h1>AI-Powered Audit Findings Extraction</h1>
+    <p>Upload an audit report to automatically extract and classify findings using LLM analysis, then import directly into Veeva QMS.</p>
+  </div>
+
+  <!-- Steps -->
+  <div class="steps">
+    <div class="step active" id="step1">
+      <div class="step-num">1</div>
+      <div class="step-label">Upload Report</div>
+    </div>
+    <div class="step" id="step2">
+      <div class="step-num">2</div>
+      <div class="step-label">AI Extraction</div>
+    </div>
+    <div class="step" id="step3">
+      <div class="step-num">3</div>
+      <div class="step-label">Review &amp; Select</div>
+    </div>
+    <div class="step" id="step4">
+      <div class="step-num">4</div>
+      <div class="step-label">Import to QMS</div>
+    </div>
+  </div>
+
+  <!-- ══ SECTION 1: Upload ══ -->
+  <div id="upload-section">
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12V4m0 0L8 8m4-4l4 4"/></svg>
+        Upload Audit Report
+      </div>
+      <div class="card-subtitle">Accepted formats: PDF, Word (.docx), or plain text (.txt). Maximum file size: 50 MB.</div>
+
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon">📄</div>
+        <h3>Drag &amp; drop your audit report here</h3>
+        <p>or <span class="link">browse to upload</span></p>
+        <div class="formats">PDF · DOCX · TXT</div>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.docx,.txt" onchange="handleFileSelect(event)" />
+
+      <div id="file-selected" class="file-selected" style="display:none">
+        <div class="file-icon">📑</div>
+        <div class="file-info">
+          <div class="file-name" id="file-name-display">—</div>
+          <div class="file-meta" id="file-meta-display">—</div>
+        </div>
+        <span class="remove-file" onclick="removeFile()" title="Remove file">✕</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        Audit Context
+      </div>
+      <div class="card-subtitle">Provide additional context to improve extraction accuracy.</div>
+      <div class="context-grid">
+        <div class="field">
+          <label>Audit Record ID</label>
+          <input type="text" value="AUD-2024-0147" />
+        </div>
+        <div class="field">
+          <label>Audit Type</label>
+          <select>
+            <option>Supplier Qualification Audit</option>
+            <option>Internal GMP Audit</option>
+            <option>Regulatory Inspection</option>
+            <option>Quality System Audit</option>
+            <option>Process Audit</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Regulatory Standard</label>
+          <select>
+            <option>21 CFR Part 211 (FDA)</option>
+            <option>EU GMP Annex 11</option>
+            <option>ICH Q10</option>
+            <option>ISO 13485</option>
+            <option>EMA GMP Guidelines</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Audited Site / Entity</label>
+          <input type="text" value="PharmaChem Ltd — Site A, Newark NJ" />
+        </div>
+        <div class="field">
+          <label>Audit Date</label>
+          <input type="date" value="2026-04-15" />
+        </div>
+        <div class="field">
+          <label>Lead Auditor</label>
+          <input type="text" value="Prabahar Kuppuswamy" />
+        </div>
+      </div>
+      <div class="btn-actions">
+        <button class="btn btn-primary" id="extract-btn" onclick="startExtraction()" disabled>
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Extract Findings with AI
+        </button>
+      </div>
+    </div>
+  </div><!-- /upload-section -->
+
+  <!-- ══ SECTION 2: Processing ══ -->
+  <div id="processing-section">
+    <div class="processing-card">
+      <div class="spinner"></div>
+      <div class="processing-title">Analyzing Audit Report…</div>
+      <div class="processing-sub" id="processing-sub-text">Initializing LLM pipeline</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+      <div class="progress-label" id="progress-label">0%</div>
+      <div class="processing-log" id="processing-log">
+        <div class="log-item"><div class="log-dot active" id="log-dot-1"></div><span id="log-text-1">Parsing document structure…</span></div>
+        <div class="log-item"><div class="log-dot" id="log-dot-2"></div><span id="log-text-2">Extracting text sections</span></div>
+        <div class="log-item"><div class="log-dot" id="log-dot-3"></div><span id="log-text-3">Identifying audit findings</span></div>
+        <div class="log-item"><div class="log-dot" id="log-dot-4"></div><span id="log-text-4">Classifying severity &amp; category</span></div>
+        <div class="log-item"><div class="log-dot" id="log-dot-5"></div><span id="log-text-5">Mapping to regulatory references</span></div>
+      </div>
+    </div>
+  </div><!-- /processing-section -->
+
+  <!-- ══ SECTION 3: Results ══ -->
+  <div id="results-section">
+
+    <div class="card" style="padding:16px 20px">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="font-size:13px;color:var(--gray-600);margin-bottom:4px">Document analyzed</div>
+          <div style="font-size:14px;font-weight:700;color:var(--gray-800)" id="result-filename">—</div>
+        </div>
+        <div style="display:flex;gap:24px;font-size:13px;color:var(--gray-600)">
+          <span>Pages: <strong>34</strong></span>
+          <span>Sections: <strong>12</strong></span>
+          <span>Model: <strong>Claude 3 Opus</strong></span>
+          <span>Confidence avg: <strong style="color:var(--success)">91%</strong></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge badge-brand">✓ Extraction Complete</span>
+          <button class="btn btn-outline btn-sm" onclick="goBackToUpload()">↩ Re-upload</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Severity summary chips -->
+    <div class="severity-summary">
+      <div class="sev-chip chip-critical" onclick="filterSeverity('Critical')">
+        <div class="count">2</div>
+        <div>Critical</div>
+      </div>
+      <div class="sev-chip chip-major" onclick="filterSeverity('Major')">
+        <div class="count">5</div>
+        <div>Major</div>
+      </div>
+      <div class="sev-chip chip-minor" onclick="filterSeverity('Minor')">
+        <div class="count">4</div>
+        <div>Minor</div>
+      </div>
+      <div class="sev-chip chip-obs" onclick="filterSeverity('Observation')">
+        <div class="count">3</div>
+        <div>Observation</div>
+      </div>
+      <div class="sev-chip" style="background:#fff;border-color:var(--gray-200)" onclick="filterSeverity(null)">
+        <div class="count" style="color:var(--gray-800)">14</div>
+        <div style="color:var(--gray-600)">All</div>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="search-box">
+          <svg width="14" height="14" fill="none" stroke="#9CA3AF" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" placeholder="Search findings…" oninput="searchFindings(this.value)" />
+        </div>
+        <button class="filter-btn" onclick="toggleFilter(this,'Critical')">🔴 Critical</button>
+        <button class="filter-btn" onclick="toggleFilter(this,'Major')">🟡 Major</button>
+        <button class="filter-btn" onclick="toggleFilter(this,'Minor')">🟢 Minor</button>
+        <button class="filter-btn" onclick="toggleFilter(this,'Observation')">⚪ Observation</button>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Select-all bar -->
+    <div class="selection-bar">
+      <div class="selection-bar-left">
+        <input type="checkbox" class="select-all-check" id="select-all" onchange="toggleSelectAll(this.checked)" />
+        <label for="select-all" style="cursor:pointer">Select all visible findings</label>
+      </div>
+      <span id="selection-count-bar" style="font-size:13px;color:var(--brand-dark)">0 of 14 selected</span>
+    </div>
+
+    <!-- Findings Table -->
+    <div class="findings-table-wrap">
+      <table id="findings-table">
+        <thead>
+          <tr>
+            <th class="check-col"></th>
+            <th></th>
+            <th>Finding</th>
+            <th>Category</th>
+            <th>Severity</th>
+            <th>Regulation Ref.</th>
+            <th>Confidence</th>
+          </tr>
+        </thead>
+        <tbody id="findings-tbody">
+          <!-- Populated by JS -->
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Submit Panel -->
+    <div class="submit-panel" style="margin-top:20px">
+      <div class="submit-info">
+        <div class="veeva-logo">V</div>
+        <div class="submit-info-text">
+          <strong>Import to Veeva QMS</strong>
+          <span>Audit Record: AUD-2024-0147 · PharmaChem Ltd Site A</span>
+        </div>
+      </div>
+      <div class="submit-actions">
+        <div class="selected-count"><strong id="selected-count-num">0</strong> findings selected</div>
+        <button class="btn btn-outline" onclick="goBackToUpload()">Cancel</button>
+        <button class="btn btn-success" id="import-btn" onclick="submitToVeeva()" disabled>
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>
+          Import Selected Findings
+        </button>
+      </div>
+    </div>
+
+  </div><!-- /results-section -->
+
+</div><!-- /page -->
+
+<!-- ══ Success Modal ══ -->
+<div id="success-overlay">
+  <div class="success-modal">
+    <div class="success-icon">✅</div>
+    <h2>Findings Imported Successfully</h2>
+    <p>
+      <strong id="success-count">0</strong> audit findings have been created in Veeva QMS under audit record <strong>AUD-2024-0147</strong>.
+      CAPAs have been automatically initiated for all Critical and Major findings.
+    </p>
+    <div class="veeva-ref" id="veeva-ref">IMP-2026-04210147</div>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="viewInVeeva()">View in Veeva QMS →</button>
+      <button class="btn btn-outline" onclick="closeSuccess()">Import Another Report</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Data ──────────────────────────────────────────────
+const FINDINGS = [
+  {
+    id: "F-001", severity: "Critical",
+    title: "No environmental monitoring program for cleanroom Grade A/B areas",
+    desc: "The facility lacks a documented environmental monitoring program for critical manufacturing areas. No particulate or microbial monitoring data was available for review during the audit period (Jan–Mar 2026).",
+    category: "Contamination Control", ref: "21 CFR 211.42(c)", confidence: 97, page: 7,
+    impact: "Direct patient safety risk", root: "Absent SOP"
+  },
+  {
+    id: "F-002", severity: "Critical",
+    title: "Batch release without full analytical testing completion",
+    desc: "Three batches (Lot# BC-441, BC-442, BC-443) were released to distribution before completion of all pharmacopeial specifications including sterility and endotoxin testing.",
+    category: "Quality Control", ref: "21 CFR 211.192", confidence: 95, page: 12,
+    impact: "Potential market release of non-conforming product", root: "Procedural deviation"
+  },
+  {
+    id: "F-003", severity: "Major",
+    title: "Inadequate training records for personnel performing critical aseptic operations",
+    desc: "Training records for 6 of 12 reviewed operators lacked documented qualification for aseptic gowning and fill-finish activities. Annual requalification was overdue by an average of 4.2 months.",
+    category: "Training", ref: "21 CFR 211.68", confidence: 92, page: 15,
+    impact: "Personnel competency gaps", root: "Training management gap"
+  },
+  {
+    id: "F-004", severity: "Major",
+    title: "Out-of-Specification investigation procedures not followed",
+    desc: "Two OOS results (QC-OOS-2026-011, QC-OOS-2026-014) were invalidated without a thorough Phase I laboratory investigation as required by the OOS procedure QC-SOP-044 Rev. 3.",
+    category: "Quality Control", ref: "ICH Q10 §3.2", confidence: 89, page: 18,
+    impact: "Potential masking of genuine product failures", root: "SOP non-compliance"
+  },
+  {
+    id: "F-005", severity: "Major",
+    title: "Change control records missing risk assessment documentation",
+    desc: "14 of 20 change control records reviewed (CCs 2025-112 through 2025-131) did not contain the required risk assessment or impact analysis on validated processes.",
+    category: "Change Control", ref: "EU GMP Annex 15 §10", confidence: 91, page: 22,
+    impact: "Unvalidated process changes may affect product quality", root: "Documentation gap"
+  },
+  {
+    id: "F-006", severity: "Major",
+    title: "Computerized system validation documentation for LIMS is incomplete",
+    desc: "The LIMS upgrade performed in Q3 2025 (v4.1 → v5.0) lacks IQ/OQ/PQ documentation. No validation plan or validation summary report was generated.",
+    category: "Computer Systems", ref: "21 CFR Part 11", confidence: 88, page: 25,
+    impact: "Data integrity risk for analytical results", root: "Validation gap"
+  },
+  {
+    id: "F-007", severity: "Major",
+    title: "Vendor qualification program has expired qualifications",
+    desc: "11 of 34 critical raw material suppliers have qualification certificates expired more than 12 months. Re-audit has not been scheduled for any of these suppliers.",
+    category: "Supplier Management", ref: "ICH Q7 §7.1", confidence: 94, page: 28,
+    impact: "Supply chain quality assurance risk", root: "Process management gap"
+  },
+  {
+    id: "F-008", severity: "Minor",
+    title: "Batch manufacturing records contain uncorrected transcription errors",
+    desc: "Minor transcription errors found in 3 batch records were struck through and initialled but lacked a date of correction, contrary to Good Documentation Practice (GDP) requirements.",
+    category: "Documentation", ref: "21 CFR 211.194", confidence: 85, page: 9,
+    impact: "Data integrity concern — low risk", root: "GDP non-compliance"
+  },
+  {
+    id: "F-009", severity: "Minor",
+    title: "Equipment calibration certificates not stored in equipment log",
+    desc: "Calibration certificates for 4 analytical balances (IDs: BAL-07, BAL-11, BAL-14, BAL-22) were maintained in a separate file folder rather than the corresponding equipment logbooks.",
+    category: "Equipment", ref: "21 CFR 211.68", confidence: 87, page: 10,
+    impact: "Record management gap — low risk", root: "Administrative oversight"
+  },
+  {
+    id: "F-010", severity: "Minor",
+    title: "Secondary packaging area SOPs not current revision",
+    desc: "SOP-PACK-017 and SOP-PACK-023 displayed in the secondary packaging area are Rev. 4; current approved version is Rev. 5 per document management system.",
+    category: "Documentation", ref: "21 CFR 211.68", confidence: 90, page: 19,
+    impact: "Personnel may follow outdated procedure", root: "Document control gap"
+  },
+  {
+    id: "F-011", severity: "Minor",
+    title: "Pest control log has two months of missing entries",
+    desc: "Pest control inspection entries for February and March 2026 are absent from the facility log. The contract pest control provider confirmed inspections were conducted but records were not forwarded.",
+    category: "Contamination Control", ref: "21 CFR 211.56", confidence: 83, page: 30,
+    impact: "Record completeness issue", root: "Contractor communication gap"
+  },
+  {
+    id: "F-012", severity: "Observation",
+    title: "Visual inspection SOP does not reference current AQL table",
+    desc: "The visual inspection procedure references an internal AQL table last revised in 2021. Updated industry guidance (PDA TR-79) was published in 2024 and should be considered for revision.",
+    category: "Quality Control", ref: "PDA TR-79", confidence: 76, page: 14,
+    impact: "Potential for below-best-practice inspection criteria", root: "Procedure update lag"
+  },
+  {
+    id: "F-013", severity: "Observation",
+    title: "Cleanroom gowning area lighting below recommended lux levels",
+    desc: "Lux measurements at the gowning entry corridor averaged 210 lux, below the 300 lux recommended in internal standard ENV-STD-002. No impact to operations noted.",
+    category: "Facilities", ref: "EU GMP Chapter 3", confidence: 78, page: 8,
+    impact: "Ergonomic concern — no direct quality impact", root: "Facilities maintenance"
+  },
+  {
+    id: "F-014", severity: "Observation",
+    title: "Electronic batch record system lacks mandatory field enforcement for operator ID",
+    desc: "The eBMR system allows saving records without an operator ID entry in 3 non-critical fields. While no missing IDs were found, the system control should be strengthened.",
+    category: "Computer Systems", ref: "21 CFR Part 11 §11.10", confidence: 80, page: 26,
+    impact: "Potential data completeness gap in future", root: "System configuration"
+  }
+];
+
+let selectedIds = new Set();
+let activeFilter = null;
+let searchQuery = "";
+let expandedRows = new Set();
+
+// ── File Upload ─────────────────────────────────────
+const uploadZone = document.getElementById("upload-zone");
+uploadZone.addEventListener("dragover", e => { e.preventDefault(); uploadZone.classList.add("drag-over"); });
+uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("drag-over"));
+uploadZone.addEventListener("drop", e => {
+  e.preventDefault(); uploadZone.classList.remove("drag-over");
+  const file = e.dataTransfer.files[0];
+  if (file) showFile(file);
+});
+
+function handleFileSelect(e) { const f = e.target.files[0]; if (f) showFile(f); }
+
+function showFile(file) {
+  document.getElementById("file-name-display").textContent = file.name;
+  document.getElementById("file-meta-display").textContent = `${(file.size/1024/1024).toFixed(1)} MB · ${file.type || "document"}`;
+  document.getElementById("file-selected").style.display = "flex";
+  document.getElementById("extract-btn").disabled = false;
+  window._selectedFile = file;
+}
+function removeFile() {
+  document.getElementById("file-selected").style.display = "none";
+  document.getElementById("extract-btn").disabled = true;
+  document.getElementById("file-input").value = "";
+  window._selectedFile = null;
+}
+
+// ── Extraction Flow ──────────────────────────────────
+function startExtraction() {
+  document.getElementById("upload-section").style.display = "none";
+  document.getElementById("processing-section").style.display = "block";
+  document.getElementById("step1").classList.remove("active");
+  document.getElementById("step1").classList.add("done");
+  document.getElementById("step2").classList.add("active");
+
+  const steps = [
+    { dot: 1, text: "Parsing document structure…",        pct: 20, sub: "Parsing document structure" },
+    { dot: 2, text: "Extracting text sections…",          pct: 40, sub: "Chunking and tokenizing content" },
+    { dot: 3, text: "Identifying audit findings…",        pct: 60, sub: "LLM inference — identifying findings" },
+    { dot: 4, text: "Classifying severity & category…",   pct: 80, sub: "Mapping severity, category, regulation" },
+    { dot: 5, text: "Mapping to regulatory references…",  pct: 95, sub: "Cross-referencing regulatory database" },
+  ];
+
+  let i = 0;
+  function runStep() {
+    if (i > 0) {
+      document.getElementById(`log-dot-${steps[i-1].dot}`).className = "log-dot done";
+    }
+    if (i >= steps.length) {
+      document.getElementById("progress-bar").style.width = "100%";
+      document.getElementById("progress-label").textContent = "100%";
+      setTimeout(showResults, 600);
+      return;
+    }
+    const s = steps[i];
+    document.getElementById(`log-dot-${s.dot}`).className = "log-dot active";
+    document.getElementById(`log-text-${s.dot}`).textContent = s.text;
+    document.getElementById("processing-sub-text").textContent = s.sub;
+    document.getElementById("progress-bar").style.width = s.pct + "%";
+    document.getElementById("progress-label").textContent = s.pct + "%";
+    i++;
+    setTimeout(runStep, 900 + Math.random() * 400);
+  }
+  runStep();
+}
+
+function showResults() {
+  document.getElementById("processing-section").style.display = "none";
+  document.getElementById("results-section").style.display = "block";
+  document.getElementById("step2").classList.remove("active");
+  document.getElementById("step2").classList.add("done");
+  document.getElementById("step3").classList.add("active");
+
+  const fname = window._selectedFile ? window._selectedFile.name : "Audit_Report_2026.pdf";
+  document.getElementById("result-filename").textContent = fname;
+  renderTable();
+}
+
+// ── Table Rendering ──────────────────────────────────
+function getFilteredFindings() {
+  return FINDINGS.filter(f => {
+    if (activeFilter && f.severity !== activeFilter) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      return f.title.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.category.toLowerCase().includes(q);
+    }
+    return true;
+  });
+}
+
+function renderTable() {
+  const tbody = document.getElementById("findings-tbody");
+  const list = getFilteredFindings();
+  tbody.innerHTML = "";
+
+  list.forEach(f => {
+    const isSelected = selectedIds.has(f.id);
+    const isExpanded = expandedRows.has(f.id);
+
+    const confPct = f.confidence;
+    const confClass = confPct >= 90 ? "conf-high" : confPct >= 75 ? "conf-medium" : "conf-low";
+    const confLabel = confPct >= 90 ? "High" : confPct >= 75 ? "Medium" : "Low";
+
+    const sevMap = { Critical:"sev-critical", Major:"sev-major", Minor:"sev-minor", Observation:"sev-observation" };
+
+    const tr = document.createElement("tr");
+    if (isSelected) tr.classList.add("selected");
+    tr.innerHTML = `
+      <td><input type="checkbox" style="width:16px;height:16px;accent-color:var(--brand);cursor:pointer"
+        ${isSelected ? "checked" : ""} onchange="toggleFinding('${f.id}', this.checked)" /></td>
+      <td><button class="expand-btn ${isExpanded ? 'open' : ''}" onclick="toggleExpand('${f.id}')">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+      </button></td>
+      <td>
+        <div class="finding-id">${f.id} · p.${f.page}</div>
+        <div class="finding-title">${f.title}</div>
+        <div class="finding-desc">${f.desc.substring(0, 120)}…</div>
+      </td>
+      <td><span class="category-tag">${f.category}</span></td>
+      <td><span class="sev-pill ${sevMap[f.severity]}">${f.severity}</span></td>
+      <td><span class="finding-ref">${f.ref}</span></td>
+      <td>
+        <div data-tip="${f.confidence}% confidence">
+          <div class="conf-bar-wrap"><div class="conf-bar ${confClass}" style="width:${confPct}%"></div></div>
+          <span class="conf-label">${confLabel} (${confPct}%)</span>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+
+    if (isExpanded) {
+      const det = document.createElement("tr");
+      det.classList.add("detail-row");
+      det.innerHTML = `<td colspan="7">
+        <div class="detail-inner">
+          <div class="detail-grid">
+            <div class="detail-item"><label>Potential Impact</label><span>${f.impact}</span></div>
+            <div class="detail-item"><label>Root Cause Category</label><span>${f.root}</span></div>
+            <div class="detail-item"><label>Source Page</label><span>Page ${f.page}</span></div>
+            <div class="detail-item"><label>Full Description</label><span>${f.desc}</span></div>
+            <div class="detail-item"><label>Regulation / Standard</label><span>${f.ref}</span></div>
+            <div class="detail-item"><label>AI Confidence</label><span>${f.confidence}%</span></div>
+          </div>
+        </div>
+      </td>`;
+      tbody.appendChild(det);
+    }
+  });
+
+  updateCounts();
+}
+
+function toggleExpand(id) {
+  if (expandedRows.has(id)) expandedRows.delete(id); else expandedRows.add(id);
+  renderTable();
+}
+
+function toggleFinding(id, checked) {
+  if (checked) selectedIds.add(id); else selectedIds.delete(id);
+  renderTable();
+}
+
+function toggleSelectAll(checked) {
+  const list = getFilteredFindings();
+  list.forEach(f => { if (checked) selectedIds.add(f.id); else selectedIds.delete(f.id); });
+  renderTable();
+}
+
+function updateCounts() {
+  const total = getFilteredFindings().length;
+  const sel = [...selectedIds].filter(id => getFilteredFindings().find(f => f.id === id)).length;
+  document.getElementById("selection-count-bar").textContent = `${selectedIds.size} of ${FINDINGS.length} selected`;
+  document.getElementById("selected-count-num").textContent = selectedIds.size;
+  document.getElementById("import-btn").disabled = selectedIds.size === 0;
+  document.getElementById("select-all").checked = total > 0 && selectedIds.size >= total;
+  document.getElementById("step3").classList.toggle("active", true);
+}
+
+function searchFindings(q) { searchQuery = q; renderTable(); }
+
+function filterSeverity(sev) { activeFilter = sev; renderTable(); }
+
+function toggleFilter(btn, sev) {
+  const wasActive = btn.classList.contains("active");
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+  if (!wasActive) { btn.classList.add("active"); activeFilter = sev; }
+  else activeFilter = null;
+  renderTable();
+}
+
+// ── Submit Flow ──────────────────────────────────────
+function submitToVeeva() {
+  const count = selectedIds.size;
+  document.getElementById("success-count").textContent = count;
+  const ts = new Date();
+  document.getElementById("veeva-ref").textContent =
+    `IMP-${ts.getFullYear()}-${String(ts.getMonth()+1).padStart(2,"0")}${String(ts.getDate()).padStart(2,"0")}-${Math.floor(1000+Math.random()*9000)}`;
+  document.getElementById("success-overlay").classList.add("show");
+  document.getElementById("step3").classList.remove("active");
+  document.getElementById("step3").classList.add("done");
+  document.getElementById("step4").classList.add("active");
+}
+
+function closeSuccess() {
+  document.getElementById("success-overlay").classList.remove("show");
+  goBackToUpload();
+}
+
+function viewInVeeva() {
+  document.getElementById("success-overlay").classList.remove("show");
+}
+
+function goBackToUpload() {
+  selectedIds.clear(); expandedRows.clear();
+  activeFilter = null; searchQuery = "";
+  document.querySelectorAll(".step").forEach(s => { s.classList.remove("active","done"); });
+  document.getElementById("step1").classList.add("active");
+  document.getElementById("results-section").style.display = "none";
+  document.getElementById("processing-section").style.display = "none";
+  document.getElementById("upload-section").style.display = "block";
+  removeFile();
+}
+
+function exportCSV() {
+  const rows = [["ID","Title","Category","Severity","Regulation","Confidence","Page"]];
+  (selectedIds.size > 0 ? FINDINGS.filter(f => selectedIds.has(f.id)) : FINDINGS)
+    .forEach(f => rows.push([f.id, `"${f.title}"`, f.category, f.severity, f.ref, f.confidence+"%", f.page]));
+  const csv = rows.map(r => r.join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+  a.download = "audit_findings_export.csv";
+  a.click();
+}
+</script>
+</body>
+</html>
